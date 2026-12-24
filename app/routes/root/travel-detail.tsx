@@ -4,6 +4,11 @@ import type { Route } from './+types/travel-detail';
 import {cn, getFirstWord, parseTripData} from "~/lib/utils";
 import {Header, InfoPill, TripCard} from "../../../components";
 import {ButtonComponent, ChipDirective, ChipListComponent, ChipsDirective} from "@syncfusion/ej2-react-buttons";
+import {collectOffers} from "~/core/registry.server";
+import {profileFromTrip} from "~/modules/roteiros";
+import type {Offer} from "~/core/contracts";
+import {formatBRL} from "~/core/money";
+import {planningFeeCents} from "~/core/payments";
 
 export const loader = async ({ params }: LoaderFunctionArgs) => {
     const { tripId } = params;
@@ -14,8 +19,13 @@ export const loader = async ({ params }: LoaderFunctionArgs) => {
         getAllTrips(4, 0)
     ]);
 
+    const tripDetails = parseTripData(trip?.tripDetails);
+    const offers: Offer[] = tripDetails ? await collectOffers(profileFromTrip(tripDetails)) : [];
+
     return {
         trip,
+        offers,
+        planningFee: formatBRL(planningFeeCents()),
         allTrips: trips.allTrips.map(({ $id, tripDetails, imageUrls }) => ({
             id: $id,
             ...parseTripData(tripDetails),
@@ -35,6 +45,7 @@ const TravelDetail = ({ loaderData }: Route.ComponentProps) => {
         description, bestTimeToVisit, weatherInfo, country
     } = tripData || {};
     const allTrips = loaderData.allTrips as Trip[] | [];
+    const offers = (loaderData.offers ?? []) as Offer[];
 
     const pillItems = [
         { text: travelStyle, bg: '!bg-pink-50 !text-pink-500' },
@@ -171,12 +182,34 @@ const TravelDetail = ({ loaderData }: Route.ComponentProps) => {
                     </section>
                 ))}
 
+                {offers.length > 0 && (
+                    <section className="visit">
+                        <div>
+                            <h3>Reserve sua viagem</h3>
+                            <ul>
+                                {offers.map((offer) => (
+                                    <li key={`${offer.module}-${offer.kind}-${offer.provider}`}>
+                                        <a href={offer.url} target="_blank" rel="noopener sponsored" className="flex-grow">
+                                            <p className="p-18-semibold">{offer.title}</p>
+                                            <p className="text-sm text-gray-100">
+                                                {offer.provider}
+                                                {offer.priceCents ? ` · ${formatBRL(offer.priceCents)}` : ""}
+                                                {offer.description ? ` · ${offer.description}` : ""}
+                                            </p>
+                                        </a>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    </section>
+                )}
+
                 <a href={paymentLink} className="flex">
                     <ButtonComponent className="button-class" type="submit">
                         <span className="p-16-semibold text-white">
-                            Pay to join the trip
+                            Contratar o planejamento
                         </span>
-                        <span className="price-pill">{estimatedPrice}</span>
+                        <span className="price-pill">{loaderData.planningFee}</span>
                     </ButtonComponent>
                 </a>
 
